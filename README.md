@@ -40,4 +40,4 @@ Visit `http://localhost:3000` and get redirected to a random Tiny Desk concert!
 
 The page is served from Vercel's CDN with the full list of video IDs inlined. The browser picks one, shows the splash screen briefly, and redirects.
 
-`videos.json` is a snapshot of the playlist. The server checks YouTube once a day for concerts newer than the snapshot. Run `pnpm update-videos` now and then to rebuild it, which also drops videos that have since been made private or removed.
+`videos.json` is a snapshot of the playlist. The server checks YouTube once a day for concerts newer than the snapshot. A weekly GitHub Action rebuilds it, which also drops videos that have since been made private or removed. It needs a `YOUTUBE_API_KEY` repository secret. To rebuild it by hand, run `pnpm update-videos`.
