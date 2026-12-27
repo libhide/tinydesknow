@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "update-videos": "node scripts/update-videos.js"
+    "update-videos": "node --env-file-if-exists=.env scripts/update-videos.js"
   },
   "keywords": [
     "npr",
