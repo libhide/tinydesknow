@@ -1,129 +1,47 @@
+import cors from "cors";
 import dotenv from "dotenv";
 import express from "express";
-import cors from "cors";
-import path from "path";
-import { fileURLToPath } from "url";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { getVideos } from "./videos.js";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const app = express();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
 
-let videoCache = {
-  videos: [],
-  lastUpdated: null,
-  totalVideos: 0,
-};
+const template = readFileSync(path.join(__dirname, "index.html"), "utf8");
 
-const CACHE_DURATION = 3 * 24 * 60 * 60 * 1000; // 3 days in milliseconds
-
+const app = express();
+app.disable("x-powered-by");
 app.use(cors());
-app.use(express.static("./public"));
+app.use(express.static(path.join(__dirname, "public")));
 
-async function fetchPlaylistFromAPI() {
-  const apiKey = process.env.YOUTUBE_API_KEY;
-  if (!apiKey) {
-    throw new Error("YouTube API key not configured");
-  }
+// The page carries the whole video list and picks one in the browser, so the
+// same HTML can be served to everyone straight from Vercel's CDN.
+app.get("/", async (req, res) => {
+  const { videos, isFresh } = await getVideos();
 
-  const playlistId = "PL1B627337ED6F55F0";
-  const allVideoIds = [];
-  let nextPageToken = "";
-
-  do {
-    const url = `https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&playlistId=${playlistId}&maxResults=50&key=${apiKey}${nextPageToken ? `&pageToken=${nextPageToken}` : ""}`;
-
-    const response = await fetch(url);
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error?.message || "YouTube API error");
-    }
-
-    data.items.forEach((item) => {
-      allVideoIds.push(item.contentDetails.videoId);
-    });
-
-    nextPageToken = data.nextPageToken || "";
-  } while (nextPageToken);
-
-  return allVideoIds;
-}
-
-async function refreshVideoCache() {
-  try {
-    console.log("🔄 Refreshing video cache...");
-    const videos = await fetchPlaylistFromAPI();
-
-    videoCache = {
-      videos,
-      lastUpdated: new Date(),
-      totalVideos: videos.length,
-    };
-
-    console.log(`✅ Cache updated with ${videos.length} videos`);
-  } catch (error) {
-    console.error("❌ Failed to refresh cache:", error);
-  }
-}
-
-function isCacheValid() {
-  if (!videoCache.lastUpdated || videoCache.videos.length === 0) {
-    return false;
-  }
-
-  const timeSinceUpdate = Date.now() - videoCache.lastUpdated.getTime();
-  return timeSinceUpdate < CACHE_DURATION;
-}
+  res.set("Cache-Control", "public, max-age=0, must-revalidate");
+  res.set(
+    "Vercel-CDN-Cache-Control",
+    `max-age=${isFresh ? 86400 : 60}, stale-while-revalidate=31536000`,
+  );
+  res.type("html").send(template.replace("__VIDEO_IDS__", videos.join(" ")));
+});
 
 app.get("/api/random-video", async (req, res) => {
-  try {
-    if (!isCacheValid()) {
-      await refreshVideoCache();
-    }
+  const { videos, lastUpdated } = await getVideos();
 
-    if (videoCache.videos.length === 0) {
-      throw new Error("No videos in cache");
-    }
-
-    const randomIndex = Math.floor(Math.random() * videoCache.videos.length);
-    const randomVideoId = videoCache.videos[randomIndex];
-
-    res.json({
-      videoId: randomVideoId,
-      totalVideos: videoCache.totalVideos,
-      cacheAge: videoCache.lastUpdated,
-    });
-  } catch (error) {
-    console.error("Error serving random video:", error);
-    res.status(500).json({
-      error: "Failed to fetch videos",
-      fallback: true,
-      videoId: "ferZnZ0_rSM",
-    });
-  }
+  res.set("Cache-Control", "no-store");
+  res.json({
+    videoId: videos[Math.floor(Math.random() * videos.length)],
+    totalVideos: videos.length,
+    cacheAge: lastUpdated,
+  });
 });
 
-app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
-});
-
-app.listen(PORT, async () => {
+app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
-
-  if (!process.env.YOUTUBE_API_KEY) {
-    console.warn(
-      "⚠️  YouTube API key not found. Please copy .env.example to .env and add your API key.",
-    );
-  } else {
-    // Initialize cache on startup
-    await refreshVideoCache();
-
-    // Set up periodic refresh every 3 days
-    setInterval(refreshVideoCache, CACHE_DURATION);
-    console.log("📅 Scheduled cache refresh every 3 days");
-  }
 });

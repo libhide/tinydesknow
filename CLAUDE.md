@@ -4,58 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Development Commands
 
-- **Start development server**: `pnpm start` or `pnpm dev` (both run `node server.js`)
 - **Install dependencies**: `pnpm install`
+- **Start server**: `pnpm start` (`pnpm dev` restarts on changes)
+- **Rebuild the video snapshot**: `pnpm update-videos` (needs `YOUTUBE_API_KEY`)
 
 ## Project Architecture
 
-This is a simple Node.js web application that serves random NPR Tiny Desk concert videos. The architecture consists of:
+A small Express app, deployed on Vercel, that redirects visitors to a random NPR Tiny Desk concert on YouTube. Redirect speed is the main goal: the page should not wait on an API request before redirecting.
 
-### Core Components
+- `server.js`: Serves `/` (`index.html` with the video IDs inlined, cached on Vercel's CDN via `Vercel-CDN-Cache-Control`) and `/api/random-video` (uncached JSON; the page doesn't use it).
+- `videos.js`: Holds the video list. Starts from the `videos.json` snapshot and checks the playlist (`PL1B627337ED6F55F0`, newest first) at most once a day, stopping at the first known ID. Falls back to the current list if YouTube fails.
+- `videos.json`: Committed snapshot, so cold starts don't page through the whole playlist (30 sequential requests).
+- `index.html`: Splash page with social meta tags. An inline script picks an ID, holds the splash briefly on purpose (`SPLASH_MS`, counted from when the image is ready), then redirects.
+- `public/`: Static files. On Vercel these are served by the CDN, not Express.
 
-1. **Express Server** (`server.js`): Main application server that:
-   - Serves static files (HTML, CSS, images)
-   - Provides `/api/random-video` endpoint for fetching random video IDs
-   - Implements smart caching with 3-day refresh cycles
-   - Handles YouTube Data API v3 integration for playlist fetching
-   - Uses ES modules (`"type": "module"` in package.json)
+## Environment
 
-2. **Frontend** (`index.html` + `script.js`): Landing page that:
-   - Shows a temporary loading screen with social media meta tags
-   - Fetches random video ID from the API
-   - Redirects to YouTube after 1.5 second delay (for social crawlers)
-   - Includes responsive design for mobile and desktop
-
-3. **YouTube Integration**: 
-   - Fetches from NPR's official Tiny Desk playlist (ID: `PL1B627337ED6F55F0`)
-   - Caches ~800+ video IDs locally to minimize API calls
-   - Background refresh every 3 days to include new concerts
-
-### Key Files
-
-- `server.js`: Express server with YouTube API integration and caching logic
-- `index.html`: Landing page with social meta tags and responsive CSS
-- `script.js`: Client-side redirect logic with error handling
-- `.env`: Contains `YOUTUBE_API_KEY` (required for production)
-- `.env.example`: Template for environment configuration
-
-### Environment Setup
-
-Required environment variable:
-- `YOUTUBE_API_KEY`: YouTube Data API v3 key for accessing playlist data
-
-### Cache Strategy
-
-The application implements an intelligent caching system:
-- Fetches complete playlist on server startup
-- Refreshes cache every 3 days automatically
-- Graceful fallback to hardcoded video IDs if API fails
-- No API calls on user visits (only during cache refresh)
-
-### Dependencies
-
-- `express`: Web server framework
-- `cors`: Cross-origin resource sharing
-- `dotenv`: Environment variable management
-
-The application is designed to be lightweight, fast, and API-efficient while providing a smooth user experience for discovering random Tiny Desk concerts.
+- `YOUTUBE_API_KEY`: YouTube Data API v3 key. Without it the app still runs, from the snapshot only.

@@ -34,6 +34,7 @@
         />
 
         <title>Tiny Desk Now</title>
+        <link rel="preconnect" href="https://www.youtube.com" />
         <link rel="icon" type="image/x-icon" href="/favicon.ico" />
 
         <style>
@@ -188,6 +189,21 @@
                 <img src="/img/mic.jpg" alt="Microphone" />
             </div>
         </div>
-        <script src="/script.js"></script>
+        <script>
+            const ids = "__VIDEO_IDS__".split(" ");
+            const id = ids[Math.floor(Math.random() * ids.length)];
+            const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+            // Show the splash for a moment once the image is ready, without
+            // letting a slow image hold up the redirect for more than 500ms
+            const SPLASH_MS = 600;
+            const image = document.querySelector(".mic-image img");
+            Promise.race([image.decode().catch(() => {}), wait(500)])
+                .then(() => wait(SPLASH_MS))
+                .then(() => {
+                    // replace() keeps this page out of history, so Back works
+                    location.replace("https://www.youtube.com/watch?v=" + id);
+                });
+        </script>
     </body>
 </html>
